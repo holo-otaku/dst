@@ -64,39 +64,9 @@ services:
       interval: 5s
       retries: 20
 
-  # MySQL 與 phpMyAdmin 只在搬到 PostgreSQL 的過渡期保留，
-  # 確認 PostgreSQL 正常後依 docs/upgrade-to-postgres.md 的「清理」移除
-  database:
-    image: mysql:8.4
-    restart: unless-stopped
-    networks:
-      - dst_network
-    environment:
-      - MYSQL_ROOT_PASSWORD=${MYSQL_ROOT_PASSWORD}
-      - MYSQL_DATABASE=${MYSQL_DATABASE}
-      - MYSQL_USER=${MYSQL_USER}
-      - MYSQL_PASSWORD=${MYSQL_PASSWORD}
-      - TZ=Asia/Taipei
-    volumes:
-      - mysql_data:/var/lib/mysql
-
-  phpmyadmin:
-    image: phpmyadmin:latest
-    restart: unless-stopped
-    depends_on:
-      - database
-    networks:
-      - dst_network
-    ports:
-      - 127.0.0.1:5278:80
-    environment:
-      PMA_HOST: database
-      PMA_PORT: 3306
-
 volumes:
   pg_data:
   seaweed_data:
-  mysql_data:
 
 networks:
   dst_network:
