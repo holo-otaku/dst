@@ -1,12 +1,13 @@
 # 圖片改存 SeaweedFS
 
-圖片檔案從主機的 `./images` 搬到 SeaweedFS（`seaweedfs` 服務，資料在 `dst_seaweed_data` volume）。
+圖片檔案從主機的 `./images` 搬到 SeaweedFS（`seaweedfs` 服務，資料在 `dst_seaweed_data` volume），
+backend 用 boto3 走 S3 API 存取，bucket 是 `dst`。
 資料庫不用 migration，`image` 表不會被修改；搬移程式也不會改動或刪除 `./images` 裡的檔案。
 
 搬移程式是 dst-backend 的 `scripts/images_seaweedfs.py`，以 `image` 表為準，可以中斷後重跑，
 最後會把每個檔案讀回來和本機逐 byte 比對。有問題時離開碼是 1，最後一行印「失敗」。
 
-以下指令都在主機的 `/home/user/dst` 執行。2026-12-21 已在本機用同一份 compose 完整演練過
+以下指令都在主機的 `/home/user/dst` 執行，需要 Docker Compose 2.30 以上（`post_start`；正式機是 5.7.1）。2026-12-21 已在本機用同一份 compose 完整演練過
 （搬移、中途強制中斷、切換、回退、再次切換、整個 volume 毀損後從備份還原）。
 
 ## 事前準備（不用停機）
@@ -19,7 +20,13 @@
    docker tag ghcr.io/holo-otaku/dst-backend:release dst-backend:pre-seaweedfs
    ```
 
-3. 更新這個 repo 和 image。**這一步之後到停機切換前，不要執行 `docker compose up -d backend`**，
+3. 在 `.env` 加上 S3 金鑰（自己產生，SeaweedFS 和 backend 都讀這兩行）。沒加的話，下一步之後所有 `docker compose` 指令都會拒絕執行：
+
+   ```bash
+   printf '\nS3_ACCESS_KEY=%s\nS3_SECRET_KEY=%s\n' "$(openssl rand -hex 10)" "$(openssl rand -hex 24)" >> .env
+   ```
+
+4. 更新這個 repo 和 image。**這一步之後到停機切換前，不要執行 `docker compose up -d backend`**，
    否則新版會在圖片搬完前上線：
 
    ```bash
@@ -27,7 +34,7 @@
    docker compose pull backend seaweedfs
    ```
 
-4. 啟動 SeaweedFS，先在線上搬第一次。舊系統可以繼續使用：
+5. 啟動 SeaweedFS（會自動建立 bucket），先在線上搬第一次。舊系統可以繼續使用：
 
    ```bash
    docker compose up -d --wait seaweedfs

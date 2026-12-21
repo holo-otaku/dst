@@ -16,7 +16,8 @@ services:
     env_file:
       - .env
     environment:
-      SEAWEEDFS_URL: http://seaweedfs:8888/dst/files
+      S3_ENDPOINT_URL: http://seaweedfs:8333
+      S3_BUCKET: dst
 
   web:
     image: ghcr.io/holo-otaku/dst-frontend:release
@@ -48,19 +49,30 @@ services:
       interval: 5s
       retries: 20
 
-  # 圖片檔案。filer 沒有帳號密碼，不要開 ports 或讓 nginx 轉過去：
-  # 權限檢查都在 backend，直接連得到 filer 就能讀寫所有檔案
+  # 圖片檔案。只有 S3（要金鑰）聽在容器外；filer、master 沒有帳號密碼，只聽容器內的 127.0.0.1。
+  # 不要開 ports 或讓 nginx 轉過去：限制欄位的權限檢查都在 backend
   seaweedfs:
     image: chrislusf/seaweedfs:4.58
     restart: unless-stopped
     networks:
       - dst_network
-    command: server -dir=/data -ip=127.0.0.1 -ip.bind=0.0.0.0 -filer -master.volumeSizeLimitMB=1024 -volume.max=0 -master.electionTimeout=1s
+    environment:
+      # 沒有金鑰時 SeaweedFS 會允許任何人存取，所以沒設定就不啟動
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:?請在 .env 設定 S3_ACCESS_KEY}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:?請在 .env 設定 S3_SECRET_KEY}
+    command: server -dir=/data -ip=127.0.0.1 -ip.bind=127.0.0.1 -s3 -s3.ip.bind=0.0.0.0 -s3.port.iceberg=0 -s3.port.lance=0 -master.volumeSizeLimitMB=1024 -volume.max=0 -master.electionTimeout=1s
+    post_start:
+      # 建立 bucket；fsync：回應上傳成功時檔案已經落地，DB 才 commit（設定存在 volume 裡，重複執行沒關係）
+      - command:
+          - sh
+          - -c
+          - |
+            until printf 's3.bucket.create -name dst\nfs.configure -locationPrefix=/buckets/dst/ -fsync=true -apply\n' | weed shell 2>&1 | grep -q '"fsync":  *true'; do sleep 1; done
     volumes:
       - seaweed_data:/data
     healthcheck:
       # 拿得到 fid 才代表可以寫入；/healthz 在重啟後會早十幾秒就回正常
-      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:9333/dir/assign | grep -q fid"]
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:9333/dir/assign | grep -q fid && curl -s -o /dev/null http://127.0.0.1:8333/"]
       interval: 5s
       retries: 20
 
