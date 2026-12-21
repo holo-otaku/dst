@@ -1,8 +1,7 @@
 # 從 MySQL 升級到 PostgreSQL
 
-> **正式機已完成升級（2026-11-23）。** 2026-12-21 移除 MySQL 與 phpMyAdmin 容器，compose 裡也不再有這兩個服務，
-> 所以下面的「回退」不能直接照做。最後一份 MySQL 備份在主機的 `backup/mysql-final-20261221-0322.sql.gz`，
-> `dst_mysql_data` volume 仍保留。
+> **正式機已完成升級（2026-11-23），而且不能再回退到 MySQL。** 2026-12-21 已移除 MySQL 與 phpMyAdmin 容器、
+> `dst_mysql_data` volume 和所有 MySQL 備份，compose 裡也不再有這兩個服務。下面的步驟只留作紀錄。
 
 對應 dst-backend #95（PostgreSQL、`item.attributes` JSONB）與 dst-frontend #225。
 資料由 dst-backend 的 `scripts/mysql_to_postgres.py` 搬移：它只接受 alembic 版本 `13fdcde5ad3f` 的 MySQL 和空的 PostgreSQL，
