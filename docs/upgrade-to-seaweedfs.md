@@ -1,5 +1,8 @@
 # 圖片改存 SeaweedFS
 
+> **正式機已完成切換（2026-12-21 13:39–13:41）。** 3,353 張圖片全部搬完，停機約 2 分鐘。
+> 之後會用到的是「回退」和「之後」（備份、還原）；切換前的備份是主機上的 `backup/*-pre-seaweedfs-20261221-0539*`。
+
 圖片檔案從主機的 `./images` 搬到 SeaweedFS（`seaweedfs` 服務，資料在 `dst_seaweed_data` volume），
 backend 用 boto3 走 S3 API 存取，bucket 是 `dst`。
 資料庫不用 migration，`image` 表不會被修改；搬移程式也不會改動或刪除 `./images` 裡的檔案。
@@ -109,6 +112,17 @@ docker compose up -d --no-deps --force-recreate web
 
   ```bash
   docker compose run --rm --no-deps -v "$PWD/backup/files:/usr/app/img" backend python -m scripts.images_seaweedfs push
+  ```
+
+- **大量寫入（還原、再次搬移）很慢時**：正式機是傳統硬碟，每個檔案都要等落地，一秒約 1 個。
+  來源檔案還在，可以先關掉 fsync，`push` 完成後寫入磁碟再開回來（最後一行要看到 `"fsync":  true`）：
+
+  ```bash
+  fsync() { docker compose exec -T seaweedfs sh -c "echo 'fs.configure -locationPrefix=/buckets/dst/ -fsync=$1 -apply' | weed shell 2>&1 | grep fsync"; }
+  fsync false
+  # 在這裡執行 push
+  sync
+  fsync true
   ```
 
 - SeaweedFS 重啟後約 3 秒可以看圖、約 20 秒後才能上傳，這段時間上傳會失敗，但不會留下壞資料。
