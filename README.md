@@ -62,4 +62,5 @@
 ## 升級
 
 - 從 MySQL 升級到 PostgreSQL：見 [docs/upgrade-to-postgres.md](docs/upgrade-to-postgres.md)
+- 圖片改存 SeaweedFS（含備份與還原方式）：見 [docs/upgrade-to-seaweedfs.md](docs/upgrade-to-seaweedfs.md)
 - 之後有新的資料庫 migration 時：`docker compose run --rm backend flask --app app db upgrade`
