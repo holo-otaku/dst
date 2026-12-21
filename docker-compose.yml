@@ -3,15 +3,21 @@ services:
     image: ghcr.io/holo-otaku/dst-backend:release
     restart: unless-stopped
     volumes:
+      # 圖片已改存 SeaweedFS；這個資料夾只給 scripts.images_seaweedfs 搬移、備份、回退用
       - ./images:/usr/app/img
       - ./logs:/usr/app/logs
     depends_on:
       postgres:
         condition: service_healthy
+      seaweedfs:
+        condition: service_healthy
     networks:
       - dst_network
     env_file:
       - .env
+    environment:
+      S3_ENDPOINT_URL: http://seaweedfs:8333
+      S3_BUCKET: dst
 
   web:
     image: ghcr.io/holo-otaku/dst-frontend:release
@@ -43,38 +49,36 @@ services:
       interval: 5s
       retries: 20
 
-  # MySQL 與 phpMyAdmin 只在搬到 PostgreSQL 的過渡期保留，
-  # 確認 PostgreSQL 正常後依 docs/upgrade-to-postgres.md 的「清理」移除
-  database:
-    image: mysql:8.4
+  # 圖片檔案。只有 S3（要金鑰）聽在容器外；filer、master 沒有帳號密碼，只聽容器內的 127.0.0.1。
+  # 不要開 ports 或讓 nginx 轉過去：限制欄位的權限檢查都在 backend
+  seaweedfs:
+    image: chrislusf/seaweedfs:4.58
     restart: unless-stopped
     networks:
       - dst_network
     environment:
-      - MYSQL_ROOT_PASSWORD=${MYSQL_ROOT_PASSWORD}
-      - MYSQL_DATABASE=${MYSQL_DATABASE}
-      - MYSQL_USER=${MYSQL_USER}
-      - MYSQL_PASSWORD=${MYSQL_PASSWORD}
-      - TZ=Asia/Taipei
+      # 沒有金鑰時 SeaweedFS 會允許任何人存取，所以沒設定就不啟動
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:?請在 .env 設定 S3_ACCESS_KEY}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:?請在 .env 設定 S3_SECRET_KEY}
+    command: server -dir=/data -ip=127.0.0.1 -ip.bind=127.0.0.1 -s3 -s3.ip.bind=0.0.0.0 -s3.port.iceberg=0 -s3.port.lance=0 -master.volumeSizeLimitMB=1024 -volume.max=0 -master.electionTimeout=1s
+    post_start:
+      # 建立 bucket；fsync：回應上傳成功時檔案已經落地，DB 才 commit（設定存在 volume 裡，重複執行沒關係）
+      - command:
+          - sh
+          - -c
+          - |
+            until printf 's3.bucket.create -name dst\nfs.configure -locationPrefix=/buckets/dst/ -fsync=true -apply\n' | weed shell 2>&1 | grep -q '"fsync":  *true'; do sleep 1; done
     volumes:
-      - mysql_data:/var/lib/mysql
-
-  phpmyadmin:
-    image: phpmyadmin:latest
-    restart: unless-stopped
-    depends_on:
-      - database
-    networks:
-      - dst_network
-    ports:
-      - 127.0.0.1:5278:80
-    environment:
-      PMA_HOST: database
-      PMA_PORT: 3306
+      - seaweed_data:/data
+    healthcheck:
+      # 拿得到 fid 才代表可以寫入；/healthz 在重啟後會早十幾秒就回正常
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:9333/dir/assign | grep -q fid && curl -s -o /dev/null http://127.0.0.1:8333/"]
+      interval: 5s
+      retries: 20
 
 volumes:
   pg_data:
-  mysql_data:
+  seaweed_data:
 
 networks:
   dst_network:

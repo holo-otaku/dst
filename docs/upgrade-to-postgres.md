@@ -1,5 +1,8 @@
 # 從 MySQL 升級到 PostgreSQL
 
+> **正式機已完成升級（2026-11-23），而且不能再回退到 MySQL。** 2026-12-21 已移除 MySQL 與 phpMyAdmin 容器、
+> `dst_mysql_data` volume 和所有 MySQL 備份，compose 裡也不再有這兩個服務。下面的步驟只留作紀錄。
+
 對應 dst-backend #95（PostgreSQL、`item.attributes` JSONB）與 dst-frontend #225。
 資料由 dst-backend 的 `scripts/mysql_to_postgres.py` 搬移：它只接受 alembic 版本 `13fdcde5ad3f` 的 MySQL 和空的 PostgreSQL，
 搬完會比對每張表的筆數，不一致就中止，MySQL 不會被修改。
