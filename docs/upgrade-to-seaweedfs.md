@@ -35,8 +35,8 @@
    ```
 
    - 列出「兩邊都沒有檔案」：這些圖在舊系統就已經開不了（資料列還在、檔案不見），搬移不會讓它變好或變壞。
-     把清單留存，確認過後，後面的指令加上 `--allow-missing`。
-     **如果數量接近全部，是 `./images` 沒有掛對，不要加 `--allow-missing`。**
+     **2026-12-21 檢查正式機是 0 筆（3,353 筆資料列都有檔案），所以正常不會出現；出現就先查原因**，例如 `./images` 沒有掛對。
+     查清楚確定救不回來，才在後面的指令加上 `--allow-missing`。
    - 出現「檔名有問題」或「比對不符」：停下來處理，不要繼續。
 
 ## 停機切換
@@ -53,10 +53,10 @@
 3. 補搬第一次之後新增的圖片，最後一行要是「完成」，而且「比對不符 0」：
 
    ```bash
-   docker compose run --rm --no-deps backend python -m scripts.images_seaweedfs push --allow-missing
+   docker compose run --rm --no-deps backend python -m scripts.images_seaweedfs push
    ```
 
-   「遺失」的數量要和事前準備時相同；變多就不要繼續。
+   「遺失」不是 0（或比事前準備時多）就不要繼續。
 
 4. 啟動新版。`web` 一定要重建：nginx 會記住 backend 的舊 IP（不重建會整站 502），也才會讀到新的上傳上限：
 
@@ -81,7 +81,7 @@
 ```bash
 docker compose stop backend
 # 把切換後新增的圖片抓回 ./images（用新版 image，一定要在 tag 之前做）
-docker compose run --rm --no-deps backend python -m scripts.images_seaweedfs pull --allow-missing
+docker compose run --rm --no-deps backend python -m scripts.images_seaweedfs pull
 docker tag dst-backend:pre-seaweedfs ghcr.io/holo-otaku/dst-backend:release
 docker compose up -d backend
 docker compose up -d --no-deps --force-recreate web
@@ -95,13 +95,13 @@ docker compose up -d --no-deps --force-recreate web
 
   ```bash
   mkdir -p backup/files
-  docker compose run --rm --no-deps -v "$PWD/backup/files:/backup" backend python -m scripts.images_seaweedfs pull /backup --allow-missing
+  docker compose run --rm --no-deps -v "$PWD/backup/files:/backup" backend python -m scripts.images_seaweedfs pull /backup
   ```
 
 - **從備份還原**（SeaweedFS 資料毀損時）：停 backend，啟動空的 `seaweedfs`，再把備份資料夾掛成來源：
 
   ```bash
-  docker compose run --rm --no-deps -v "$PWD/backup/files:/usr/app/img" backend python -m scripts.images_seaweedfs push --allow-missing
+  docker compose run --rm --no-deps -v "$PWD/backup/files:/usr/app/img" backend python -m scripts.images_seaweedfs push
   ```
 
 - SeaweedFS 重啟後約 3 秒可以看圖、約 20 秒後才能上傳，這段時間上傳會失敗，但不會留下壞資料。
